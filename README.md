@@ -1,135 +1,94 @@
-# DeepNetGuard — Derin Öğrenme Tabanlı Ağ Saldırı Tespit Sistemi (IDS)
+# DeepNetGuard — Derin Öğrenme Tabanlı Ağ Saldırı Tespit Sistemi
 
-> Bu çalışma, derin öğrenme yöntemlerinin ağ güvenliği alanındaki saldırı tespiti (Intrusion Detection) problemine uygulanmasını konu alan bir öğrenci projesidir. Projede, yaygın bir kıyaslama veri seti olan **NSL-KDD** üzerinde beş farklı derin öğrenme mimarisi eğitilmiş, karşılaştırılmış ve elde edilen en başarılı model, gerçek ağ trafiği üzerinde çalışan bir prototip ile test edilmiştir.
+## Proje Hakkında
 
----
+Bu proje, derin öğrenme yöntemlerini ağ güvenliği alanına uyguladığım bir saldırı tespit sistemi (Intrusion Detection System — IDS) çalışmasıdır. Uzun süredir **siber güvenliğe** karşı kişisel bir ilgim var; özellikle saldırıların ağ trafiğinde bıraktığı izlerin makine öğrenmesiyle nasıl yakalanabileceği beni en çok merak ettiren konulardan biri oldu. Bu merakı somut bir çalışmaya dönüştürmek için, gerçek bir kıyaslama veri seti olan **NSL-KDD** üzerinde beş farklı derin öğrenme modelini eğitip karşılaştırdım ve en başarılı modeli gerçek ağ trafiği üzerinde çalışan bir prototiple test ettim.
 
-## İçindekiler
+Proje iki ana parçadan oluşur:
 
-1. [Giriş ve Amaç](#1-giriş-ve-amaç)
-2. [Kullanılan Veri Seti](#2-kullanılan-veri-seti)
-3. [Yöntem ve Metodoloji](#3-yöntem-ve-metodoloji)
-4. [Model Mimarileri](#4-model-mimarileri)
-5. [Deneysel Sonuçlar](#5-deneysel-sonuçlar)
-6. [Gerçek Zamanlı Saldırı Tespiti (Canlı IDS)](#6-gerçek-zamanlı-saldırı-tespiti-canlı-ids)
-7. [Proje Yapısı](#7-proje-yapısı)
-8. [Kurulum](#8-kurulum)
-9. [Çalıştırma ve Kullanım](#9-çalıştırma-ve-kullanım)
-10. [Sınırlamalar ve Sorumlu Kullanım](#10-sınırlamalar-ve-sorumlu-kullanım)
-11. [Sonuç](#11-sonuç)
+- **Eğitim ve değerlendirme tarafı:** NSL-KDD verisini işleyen, beş modeli eğiten, doğruluk/precision/recall gibi metrikleri ve grafikleri üreten komut satırı araçları.
+- **Canlı IDS tarafı:** Eğitilen modeli kullanarak gerçek ağ paketlerini yakalayan ve her paketi *normal* veya *saldırı* olarak sınıflandıran menü tabanlı bir terminal uygulaması.
 
----
+## Temel Özellikler
 
-## 1. Giriş ve Amaç
+- **Beş model mimarisi:** Aynı koşullarda eğitilip karşılaştırılan DNN, ResNet, LSTM, Self-Attention ve 1D-CNN modelleri
+- **Otomatik değerlendirme:** Her model için doğruluk, precision/recall/F1, karmaşıklık matrisi ve eğitim grafiği üretimi
+- **Dengesiz veriyle başa çıkma:** Sınıf ağırlıkları, Focal Loss ve yeniden örnekleme (oversample/undersample)
+- **Model karşılaştırma aracı:** Tüm modellerin sonuçlarını tek tabloda ve grafikte gösteren script
+- **Canlı saldırı tespiti:** Scapy/Npcap ile gerçek paket yakalama ve anlık sınıflandırma
+- **Akıllı ön filtre:** Bilinen güvenli trafiği eleyerek yanlış pozitif oranını düşürme
+- **Paket kaydı:** Tüm analiz sonuçlarının `paketler.txt` dosyasına raporlanması
+- **Tekrar üretilebilirlik:** Eğitimdeki normalizasyonun (`scaler.pkl`) canlı sistemde birebir kullanılması
 
-Ağ tabanlı saldırı tespit sistemleri (Network Intrusion Detection System — NIDS), bir ağ üzerindeki trafiği inceleyerek normal davranış ile saldırı davranışını birbirinden ayırmayı amaçlar. Klasik kural tabanlı (imza tabanlı) sistemler, daha önce görülmemiş saldırılara karşı yetersiz kalabilmektedir. Bu çalışmada, ağ trafiğindeki örüntüleri verilerden öğrenebilen **derin öğrenme** yaklaşımlarının bu probleme ne ölçüde katkı sağladığı incelenmiştir.
+## Teknoloji Stack
 
-Projenin başlıca amaçları şunlardır:
+| Teknoloji | Versiyon | Amaç |
+|-----------|----------|------|
+| Python | 3.9+ (test: 3.13) | Programlama dili |
+| PyTorch | 2.0+ | Derin öğrenme framework'ü |
+| scikit-learn | 1.3+ | Ön işleme, metrikler, scaler |
+| pandas / numpy | 2.0+ / 1.24+ | Veri işleme |
+| matplotlib / seaborn | 3.7+ / 0.12+ | Görselleştirme |
+| Scapy | 2.5+ | Ağ paketi yakalama |
+| Npcap | — | Windows paket yakalama sürücüsü |
 
-- NSL-KDD veri seti üzerinde, ağ akışlarını **normal** ve **saldırı** olarak sınıflandıran modeller geliştirmek,
-- Birbirinden farklı beş derin öğrenme mimarisini (DNN, ResNet, LSTM, Self-Attention, 1D-CNN) aynı koşullar altında eğitip nesnel ölçütlerle **karşılaştırmak**,
-- Eğitilen en başarılı modeli, gerçek ağ paketlerini yakalayıp anlık sınıflandıran bir **prototip uygulama** ile sergilemek.
+## Veri Seti
 
----
-
-## 2. Kullanılan Veri Seti
-
-Çalışmada [NSL-KDD](https://www.unb.ca/cic/datasets/nsl.html) veri seti kullanılmıştır. NSL-KDD, klasik KDD'99 veri setindeki tekrar eden kayıtların temizlenmesiyle elde edilmiş, literatürde IDS çalışmaları için sıkça tercih edilen bir kıyaslama (benchmark) veri setidir.
+Çalışmada [NSL-KDD](https://www.unb.ca/cic/datasets/nsl.html) veri seti kullanılır. NSL-KDD, klasik KDD'99 setindeki tekrar eden kayıtların temizlenmiş hâlidir ve IDS çalışmalarında yaygın bir kıyaslama veri setidir.
 
 - `proje/KDDTrain+.txt` — eğitim kümesi
-- `proje/KDDTest+.txt` — test kümesi
+- `proje/KDDTest+.txt` — test kümesi (22.544 kayıt)
 
-Her kayıt **41 öznitelik** (özellik), bir **etiket** ve bir **zorluk seviyesi** alanından oluşur. Bu çalışmada zorluk seviyesi alanı kullanılmamış; etiketler ise **ikili (binary)** biçime indirgenmiştir:
+Her kayıt **41 öznitelik**, bir **etiket** ve bir **zorluk seviyesi** içerir. Bu çalışmada zorluk seviyesi kullanılmaz ve etiketler ikili biçime indirgenir: `normal` olanlar **normal**, diğer tüm saldırı türleri (DoS, Probe, R2L, U2R) **attack** sayılır.
 
-- Etiketi `normal` olan kayıtlar → **normal**
-- Diğer tüm saldırı türleri (DoS, Probe, R2L, U2R) → **attack**
+> **Teknik not:** Etiketler `LabelEncoder` ile alfabetik kodlanır; yani `attack = 0`, `normal = 1`. Hem eğitim hem canlı sistem bu sırayı tutarlı kullanır.
 
-> **Önemli teknik not:** Etiketleme `LabelEncoder` ile yapıldığında sınıflar alfabetik olarak kodlanır; dolayısıyla `attack = 0`, `normal = 1` olur. Hem eğitim hem de canlı sistem bu sıralamayı tutarlı biçimde kullanır.
+## Model Mimarileri
 
----
-
-## 3. Yöntem ve Metodoloji
-
-Veri ön işleme ve model eğitimi adımları aşağıdaki gibidir:
-
-1. **Veri Yükleme ve Etiketleme:** Eğitim ve test kümeleri okunur, etiketler `normal`/`attack` ikili biçimine dönüştürülür.
-2. **Kategorik Kodlama:** Metinsel öznitelikler olan `protocol_type`, `service` ve `flag` sütunları sayısal değerlere dönüştürülür. Test kümesinde, eğitimde görülmemiş bir kategori gelirse hata oluşmaması için güvenli bir eşleme uygulanır.
-3. **Sınıf Dengeleme:** Veri setindeki sınıf dengesizliğini azaltmak için yeniden örnekleme (oversample / undersample / combined) yöntemleri uygulanabilir.
-4. **Normalizasyon:** Öznitelikler `StandardScaler` ile standartlaştırılır. Eğitimde elde edilen scaler, `scaler.pkl` dosyasına kaydedilir ve canlı sistem **birebir aynı** dönüşümü kullanır.
-5. **Eğitim:** Modeller Adam optimizasyon algoritması ile eğitilir. Sınıf dengesizliğine karşı **sınıf ağırlıkları** ve isteğe bağlı **Focal Loss** kullanılır. Eğitim sırasında doğrulama başarımına göre **erken durdurma (early stopping)** ve **öğrenme oranı azaltma (learning rate scheduling)** uygulanır; en iyi model otomatik olarak kaydedilir.
-6. **Değerlendirme:** Test kümesi üzerinde doğruluk (accuracy), kesinlik (precision), duyarlılık (recall) ve F1 skoru hesaplanır; karmaşıklık matrisi (confusion matrix) ve eğitim geçmişi grafikleri üretilir.
-
----
-
-## 4. Model Mimarileri
-
-Tüm modeller ortak bir fabrika fonksiyonu (`get_model`) üzerinden oluşturulur; böylece eğitim ve canlı sistem aynı arayüzü paylaşır. Geliştirilen beş mimari şunlardır:
+Tüm modeller ortak bir fabrika fonksiyonu (`get_model`) üzerinden oluşturulur; böylece eğitim ve canlı sistem aynı arayüzü paylaşır.
 
 | Model | Açıklama |
 |-------|----------|
-| **simple_dnn** | Tam bağlı katmanlardan oluşan temel (baseline) derin sinir ağı. |
-| **resnet_ids** | Artık bağlantılar (residual connections) içeren, derin ağlarda bilgi akışını kolaylaştıran mimari. |
-| **lstm_ids** | Öznitelikleri bir dizi gibi ele alıp LSTM katmanlarıyla işleyen yinelemeli ağ. |
-| **attention_ids** | Çok başlı öz-dikkat (multi-head self-attention) mekanizması kullanan Transformer esinli mimari. |
-| **cnn1d_ids** | Öznitelikler üzerinde 1 boyutlu evrişim (convolution) uygulayan, bu çalışmada **en yüksek başarımı veren** mimari. |
+| **simple_dnn** | Tam bağlı katmanlardan oluşan temel (baseline) sinir ağı |
+| **resnet_ids** | Artık bağlantılar (residual connections) içeren derin ağ |
+| **lstm_ids** | Öznitelikleri dizi olarak işleyen LSTM tabanlı yinelemeli ağ |
+| **attention_ids** | Çok başlı öz-dikkat (multi-head self-attention) kullanan Transformer esinli mimari |
+| **cnn1d_ids** | 1 boyutlu evrişim uygulayan ve **en yüksek başarımı veren** model |
 
----
+## Sonuçlar
 
-## 5. Deneysel Sonuçlar
+NSL-KDD test kümesi (22.544 örnek) üzerinde, ikili sınıflandırma sonuçları:
 
-Aşağıdaki sonuçlar, **22.544** örnekten oluşan NSL-KDD test kümesi üzerinde elde edilmiştir (ikili sınıflandırma):
-
-| Model | Doğruluk (Accuracy) | F1 (makro) | Kesinlik (ağırlıklı) | Duyarlılık (ağırlıklı) |
-|-------|:-------------------:|:----------:|:--------------------:|:----------------------:|
+| Model | Doğruluk | F1 (makro) | Precision | Recall |
+|-------|:--------:|:----------:|:---------:|:------:|
 | **cnn1d_ids** (en iyi) | **%88.60** | **0.883** | 0.886 | 0.886 |
 | attention_ids | %84.22 | 0.842 | 0.871 | 0.842 |
 | lstm_ids | %82.84 | 0.828 | 0.863 | 0.828 |
 | simple_dnn | %82.74 | 0.827 | 0.861 | 0.827 |
 | resnet_ids | %81.28 | 0.813 | 0.852 | 0.813 |
 
-Elde edilen bulgulara göre **1D-CNN tabanlı model (`cnn1d_ids`)**, hem doğruluk hem de F1 skoru açısından diğer mimarilerden üstün sonuç vermiştir. Bu nedenle canlı sistem varsayılan olarak bu modeli kullanmaktadır.
+En başarılı model **1D-CNN (`cnn1d_ids`)** olduğundan canlı sistem varsayılan olarak bu modeli kullanır. Her modelin karmaşıklık matrisi, eğitim grafiği ve sayısal sonuçları `proje/results/<model_adı>/` altında bulunur. Karşılaştırma tablosu/grafiği `proje/results/model_comparison.png` dosyasındadır.
 
-Her modele ait karmaşıklık matrisi, eğitim grafiği ve sayısal sonuçlar `proje/results/<model_adı>/` klasörü altında bulunmaktadır. Karşılaştırma tablosunu ve grafiğini yeniden üretmek için:
-
-```bash
-python compare_models.py
-```
-
----
-
-## 6. Gerçek Zamanlı Saldırı Tespiti (Canlı IDS)
-
-Eğitilen modelin pratikteki davranışını gözlemleyebilmek amacıyla, gerçek ağ trafiğini yakalayıp anlık olarak sınıflandıran bir prototip uygulama geliştirilmiştir (`canli_sistem_npcap.py`). Bu modül:
-
-- **Scapy/Npcap** aracılığıyla ağ paketlerini yakalar,
-- Her paketten NSL-KDD ile uyumlu **41 öznitelikli** bir vektör üretir,
-- Yaygın olarak normal kabul edilen trafiği (bilinen güvenli portlar, multicast adresleri, çok küçük paketler) bir **ön filtreden** geçirerek yanlış pozitif oranını azaltır,
-- Kalan paketleri eğitilmiş model ile sınıflandırır ve şüpheli trafiği hem ekrana hem de `paketler.txt` dosyasına raporlar.
-
-Uygulama, menü tabanlı bir arayüzle çalışır ve kullanıcıya gerçek zamanlı analiz, arayüz listeleme, test modu ve ayarları görüntüleme seçenekleri sunar.
-
----
-
-## 7. Proje Yapısı
+## Proje Yapısı
 
 ```
 deepnetguard/
-├── README.md                     # Bu doküman
+├── README.md
+├── LICENSE
 ├── .gitignore
 └── proje/
-    ├── model.py                  # 5 model mimarisi + get_model() fabrikası
-    ├── data.py                   # NSL-KDD yükleme, ön işleme, dengeleme, scaler
-    ├── engine.py                 # Trainer, FocalLoss, metrikler, grafikler
-    ├── train.py                  # Eğitim arayüzü (CLI)
-    ├── compare_models.py         # Modelleri karşılaştıran tablo + grafik
-    ├── canli_sistem_npcap.py     # Canlı IDS (gerçek zamanlı tespit, menü)
-    ├── packet_capture.py         # Scapy/Npcap paket yakalama + öznitelik çıkarımı
-    ├── requirements.txt          # Bağımlılıklar
-    ├── scaler.pkl                # Eğitimde kaydedilen StandardScaler
-    ├── KDDTrain+.txt             # NSL-KDD eğitim verisi
-    ├── KDDTest+.txt              # NSL-KDD test verisi
-    ├── Derin_Ogrenme_Projesi.ipynb   # Çalışmanın geliştirildiği Jupyter notebook'u
-    └── results/                  # Her model için: *_best.pt, grafikler, metrikler
+    ├── model.py                     # 5 model mimarisi + get_model() fabrikası
+    ├── data.py                      # NSL-KDD yükleme, ön işleme, dengeleme, scaler
+    ├── engine.py                    # Trainer, FocalLoss, metrikler, grafikler
+    ├── train.py                     # Eğitim arayüzü (komut satırı)
+    ├── compare_models.py            # Modelleri karşılaştıran tablo + grafik
+    ├── canli_sistem_npcap.py        # Canlı IDS (gerçek zamanlı tespit, menü)
+    ├── packet_capture.py            # Scapy/Npcap paket yakalama + öznitelik çıkarımı
+    ├── requirements.txt             # Bağımlılıklar
+    ├── scaler.pkl                   # Eğitimde kaydedilen StandardScaler
+    ├── KDDTrain+.txt / KDDTest+.txt # NSL-KDD veri seti
+    ├── Derin_Ogrenme_Projesi.ipynb  # Çalışmanın geliştirildiği Jupyter notebook'u
+    └── results/                     # Her model: *_best.pt, grafikler, metrikler
         ├── cnn1d_ids/
         ├── attention_ids/
         ├── lstm_ids/
@@ -137,74 +96,85 @@ deepnetguard/
         └── simple_dnn/
 ```
 
-> Geliştirme süreci `Derin_Ogrenme_Projesi.ipynb` not defterinde yürütülmüş; ardından kod, yeniden kullanılabilir ve komut satırından çalıştırılabilir Python modüllerine (`model.py`, `data.py`, `engine.py`, `train.py`) ayrıştırılmıştır.
+> Geliştirme süreci `Derin_Ogrenme_Projesi.ipynb` not defterinde yürütülmüş, ardından kod komut satırından çalıştırılabilir modüllere (`model.py`, `data.py`, `engine.py`, `train.py`) ayrıştırılmıştır.
 
----
+### Önemli Dosyalar
 
-## 8. Kurulum
+| Dosya | Açıklama |
+|-------|----------|
+| `proje/model.py` | Beş model mimarisi ve model seçimi |
+| `proje/data.py` | NSL-KDD ön işleme, kategorik kodlama, normalizasyon |
+| `proje/engine.py` | Eğitim döngüsü, kayıp fonksiyonları, değerlendirme |
+| `proje/train.py` | Eğitimi başlatan komut satırı aracı |
+| `proje/canli_sistem_npcap.py` | Gerçek zamanlı IDS uygulaması |
+| `proje/scaler.pkl` | Canlı sistemin kullandığı normalizasyon nesnesi |
 
-**Gereksinim:** Python 3.9 veya üzeri (geliştirme ve test ortamı: Python 3.13).
+## Kurulum
+
+### Ön Koşullar
+
+- Python 3.9 veya üzeri (geliştirme/test ortamı: Python 3.13)
+- Canlı IDS kullanılacaksa: [Npcap](https://npcap.com) ("WinPcap API-compatible mode" işaretli) ve yönetici yetkisi
+
+### Adım 1: Repository'i İndir
 
 ```bash
-# 1) Depoyu klonlayın ve proje klasörüne girin
-git clone https://github.com/<kullanıcı-adı>/deepnetguard.git
+git clone https://github.com/c4nbayram/deepnetguard.git
 cd deepnetguard/proje
+```
 
-# 2) (Önerilir) Sanal ortam oluşturup etkinleştirin
+### Adım 2: Sanal Ortam Oluştur (Önerilir)
+
+```bash
 python -m venv .venv
 # Windows (PowerShell):
 .venv\Scripts\Activate.ps1
 # Linux / macOS:
 source .venv/bin/activate
+```
 
-# 3) Bağımlılıkları kurun
+> **PowerShell uyarısı:** "script çalıştırma engellendi" hatası alırsanız bir kerelik:
+> `Set-ExecutionPolicy -Scope Process -Bypass`
+
+### Adım 3: Bağımlılıkları Yükle
+
+```bash
 pip install -r requirements.txt
 ```
 
-> **PowerShell uyarısı:** Sanal ortam etkinleştirilirken "script çalıştırma engellendi" hatası alınırsa, bir kerelik şu komut çalıştırılabilir:
-> `Set-ExecutionPolicy -Scope Process -Bypass`
+## Çalıştırma ve Kullanım
 
-**Yalnızca canlı IDS için ek adım:** Gerçek zamanlı paket yakalama kullanılacaksa, işletim sistemine [Npcap](https://npcap.com) kurulmalı ("WinPcap API-compatible mode" seçeneği işaretli) ve uygulama **yönetici** yetkisiyle çalıştırılmalıdır. (Eğitim ve değerlendirme için Npcap **gerekmez**.)
+> Tüm komutlar `proje/` klasörü içinden çalıştırılır. Modeller depoyla birlikte **önceden eğitilmiş** olarak geldiği için, yalnızca denemek istiyorsanız yeniden eğitime gerek yoktur.
 
----
-
-## 9. Çalıştırma ve Kullanım
-
-> Aşağıdaki tüm komutlar `proje/` klasörü içinden çalıştırılır.
-
-### 9.1. Hazır Sonuçları Görüntüleme
-
-Modeller önceden eğitilmiş olarak depoyla birlikte gelir. Sonuç tablosunu doğrudan görmek için:
+### 1. Hazır Sonuçları Görüntüleme
 
 ```bash
 python compare_models.py
 ```
 
-### 9.2. Model Eğitimi (İsteğe Bağlı)
+Tüm modellerin sonuç tablosunu yazdırır ve `results/model_comparison.png` grafiğini üretir.
 
-Modelleri sıfırdan yeniden eğitmek için:
+### 2. Model Eğitimi (İsteğe Bağlı)
 
 ```bash
-# Tek bir model:  python train.py <model_adı> [epoch_sayısı] [patience]
+# Tek model:  python train.py <model_adı> [epoch] [patience]
 python train.py cnn1d_ids 30 10
 
 # Varsayılan ayarlarla (20 epoch):
 python train.py resnet_ids
 
-# Tüm modelleri sırayla eğitmek için:
+# Tüm modelleri sırayla eğit:
 python train.py all 15
 ```
 
 Kullanılabilir modeller: `simple_dnn`, `resnet_ids`, `lstm_ids`, `attention_ids`, `cnn1d_ids`.
 
-Eğitim sonunda her model için `results/<model_adı>/` klasörüne; eğitilmiş ağırlıklar (`<model>_best.pt`), karmaşıklık matrisi, eğitim grafiği ve sayısal sonuçlar (`evaluation_results.json`) kaydedilir. `scaler.pkl` de güncellenir.
+Eğitim sonunda her model için `results/<model_adı>/` klasörüne eğitilmiş ağırlıklar (`<model>_best.pt`), karmaşıklık matrisi, eğitim grafiği ve `evaluation_results.json` kaydedilir; `scaler.pkl` güncellenir.
 
-> **Not:** Canlı IDS uygulamasını çalıştırmak için yeniden eğitim **gerekmez**; hazır modeller bu amaçla yeterlidir.
-
-### 9.3. Canlı IDS Uygulaması
+### 3. Canlı IDS Uygulaması
 
 ```bash
-# Windows'ta PowerShell'i "Yönetici olarak çalıştır" ile açın
+# Windows: PowerShell'i "Yönetici olarak çalıştır" ile aç
 python canli_sistem_npcap.py
 ```
 
@@ -219,24 +189,45 @@ Açılan menü:
 [6] Çıkış
 ```
 
-İlk denemede **[3] Test Modu** seçilerek, bir ağ arayüzü seçildikten sonra 100 paketin sınıflandırılması gözlemlenebilir. Tüm analiz sonuçları `paketler.txt` dosyasına da yazılır.
+İlk denemede **[3] Test Modu** seçilip bir ağ arayüzü belirlenerek 100 paketin sınıflandırılması izlenebilir. Sonuçlar `paketler.txt` dosyasına da yazılır. Kullanılacak model `canli_sistem_npcap.py` içindeki `MODEL_NAME`, yanlış pozitif duyarlılığı ise `RISK_THRESHOLD` (0–1 arası güven eşiği) ile ayarlanabilir.
 
-> Kullanılacak model `canli_sistem_npcap.py` içindeki `MODEL_NAME` değişkeniyle, yanlış pozitif duyarlılığı ise `RISK_THRESHOLD` (0–1 arası güven eşiği) ile ayarlanabilir.
+## Çalışma Mantığı (Kısaca)
+
+**Eğitim akışı:** NSL-KDD verisi → etiketleme (normal/attack) → kategorik kodlama → dengeleme → `StandardScaler` (→ `scaler.pkl`) → model eğitimi (early stopping + LR scheduling) → `results/` altına metrik ve grafikler.
+
+**Canlı IDS akışı:** Gerçek ağ trafiği → Scapy/Npcap ile paket yakalama → 41 öznitelikli vektör → ön filtre (güvenli port/IP/küçük paket eleme) → `scaler.pkl` ile normalizasyon → model tahmini (softmax) → normal/saldırı kararı → ekran uyarısı + `paketler.txt`.
+
+## Güvenlik ve Sorumlu Kullanım
+
+- **Canlı IDS bir prototip/gösterim modülüdür.** NSL-KDD öznitelikleri ağ akışları (flow) üzerinden hesaplanan istatistikler içerir; tek bir paketten bu özniteliklerin tamamı birebir türetilemediği için canlı çıkarım basitleştirilmiştir. Bu yüzden raporlanan başarım **NSL-KDD test kümesi** için geçerlidir; gerçek trafikte sonuçlar veri dağılımı farkından dolayı değişebilir.
+- Gerçek bir üretim senaryosu için akış tabanlı öznitelik çıkarımı (ör. CICFlowMeter), eşik kalibrasyonu ve düzenli yeniden eğitim önerilir.
+- Bu araç yalnızca **yetkili olduğunuz** ağlarda; savunma, araştırma ve eğitim amacıyla kullanılmalıdır. Ağ paketi yakalama yürürlükteki yasal düzenlemelere tabidir.
+
+## İyileştirme Alanları
+
+- Çok sınıflı tespit (DoS / Probe / R2L / U2R ayrımı)
+- Akış tabanlı gerçek öznitelik çıkarımı (CICFlowMeter entegrasyonu)
+- Model dosyasıyla birlikte mimari/öznitelik meta verisinin saklanması
+- Uyarıların görselleştirildiği bir panel veya REST API
+
+## Lisans
+
+MIT Lisansı — detaylar için [LICENSE](LICENSE) dosyasına bakın.
+
+## Geliştirici
+
+- **Ad:** Bayramcan Özgül
+- **E-posta:** canbayram.ozgul@gmail.com
+- **GitHub:** [c4nbayram](https://github.com/c4nbayram)
+
+## Destek ve İletişim
+
+Soru veya sorunlarınız için GitHub üzerinde issue açabilir ya da e-posta ile iletişime geçebilirsiniz.
+
+## Amaç
+
+Bu çalışma; veri ön işleme, sınıf dengesizliğiyle başa çıkma, model karşılaştırması ve eğitilen modelin gerçek bir uygulamaya aktarılması gibi uçtan uca bir makine öğrenmesi sürecini bütüncül biçimde örnekler. Asıl amacım, siber güvenliğe olan ilgimi pratik bir mühendislik projesine dönüştürerek, derin öğrenmenin ağ saldırılarının tespitinde nasıl kullanılabileceğini somut olarak göstermektir.
 
 ---
 
-## 10. Sınırlamalar ve Sorumlu Kullanım
-
-- **Canlı IDS bir gösterim (prototip) modülüdür.** NSL-KDD öznitelikleri, ağ akışları (flow) üzerinden hesaplanan istatistiksel değerler içerir; tek bir paketten bu özniteliklerin tamamı birebir türetilemediği için canlı çıkarım basitleştirilmiştir. Bu nedenle raporlanan başarım değerleri **NSL-KDD test kümesi** için geçerlidir ve gerçek trafikte performans, veri dağılımı farkından dolayı değişebilir.
-- Gerçek bir üretim ortamı için akış tabanlı öznitelik çıkarımı (ör. CICFlowMeter), eşik kalibrasyonu ve düzenli yeniden eğitim önerilir.
-- Bu araç yalnızca **yetkili olunan** ağlarda; savunma, araştırma ve eğitim amacıyla kullanılmalıdır. Ağ paketi yakalama işlemi yürürlükteki yasal düzenlemelere tabidir.
-
----
-
-## 11. Sonuç
-
-Bu çalışmada, NSL-KDD veri seti üzerinde beş farklı derin öğrenme mimarisi karşılaştırmalı olarak değerlendirilmiş ve 1D-CNN tabanlı modelin **%88.60 doğruluk** ile en başarılı sonucu verdiği gösterilmiştir. Geliştirilen modüler altyapı sayesinde modeller kolayca yeniden eğitilebilmekte, karşılaştırılabilmekte ve eğitilen model gerçek ağ trafiği üzerinde sınanabilmektedir. Çalışma; veri ön işleme, sınıf dengesizliğiyle başa çıkma, model karşılaştırması ve eğitilen modelin uygulamaya aktarılması gibi uçtan uca bir makine öğrenmesi sürecini bütüncül biçimde örneklemektedir.
-
----
-
-<sub>NSL-KDD veri seti üzerinde PyTorch ile geliştirilmiştir.</sub>
+*Son Güncelleme: 2026-06-11*
