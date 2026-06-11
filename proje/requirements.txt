@@ -1,0 +1,25 @@
+# ============================================================
+# DeepNetGuard - Bagimliliklar
+# Kurulum: pip install -r requirements.txt
+# ============================================================
+
+# --- Derin ogrenme ve ML cekirdegi ---
+torch>=2.0.0
+numpy>=1.24.0
+pandas>=2.0.0
+scikit-learn>=1.3.0
+
+# --- Gorsellestirme (egitim grafikleri, confusion matrix) ---
+matplotlib>=3.7.0
+seaborn>=0.12.0
+
+# --- Yardimci ---
+tqdm>=4.65.0
+
+# ============================================================
+# Canli sistem (canli_sistem_npcap.py) icin EK bagimliliklar
+# Sadece gercek zamanli paket yakalama kullanacaksaniz gereklidir.
+# Ayrica isletim sistemine Npcap kurulmalidir: https://npcap.com
+# ------------------------------------------------------------
+scapy>=2.5.0
+pywin32>=305 ; sys_platform == "win32"   # Windows'ta yonetici kontrolu icin

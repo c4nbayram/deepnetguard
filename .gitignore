@@ -1,0 +1,25 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+env/
+
+# Calisma zamani ciktilari
+proje/paketler.txt
+*.log
+
+# IDE / OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+
+# Jupyter
+.ipynb_checkpoints/
+
+# NOT: Egitilmis modeller (results/**/*.pt), scaler.pkl ve NSL-KDD veri
+# dosyalari (KDDTrain+.txt / KDDTest+.txt) kasitli olarak depoda tutulur;
+# boylece proje klonlanir klonlanmaz hem egitim hem de canli sistem
+# yeniden egitim gerektirmeden calistirilabilir.
